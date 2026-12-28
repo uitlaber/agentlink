@@ -1,0 +1,9 @@
+target
+data
+.git
+.env
+docs/*
+*.md
+# The site shows the guide.
+!docs/guide.md
+!docs/guide.ru.md

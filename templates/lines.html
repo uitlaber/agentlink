@@ -1,0 +1,2 @@
+{% if !people.is_empty() %}<ul class="lines" data-open="manage"{% if people.len() > 4 %} data-rest="+{{ people.len() - 3 }}"{% endif %}>{% for p in people %}<li class="{% if p.online %}on{% else %}off{% endif %} c{{ p.color }}" data-name="{{ p.name }}">{{ p.avatar|safe }}<span>{{ p.name }}</span><span class="sr">{% if p.busy %}, {{ "working"|t }}{% else if p.online %}, {{ "online"|t }}{% else %}, {{ "offline"|t }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+<p class="state{% if people.is_empty() %} nobody{% endif %}">{{ state }}</p>

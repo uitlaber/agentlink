@@ -1,0 +1,8 @@
+<header>
+  <a class="logo" href="{{ p.here }}{% if p.here.is_empty() %}/{% endif %}"><svg viewBox="0 0 30 12" width="35" height="14" aria-hidden="true"><path d="M6 6h18"/><rect x="1" y="1" width="10" height="10"/><rect x="19" y="1" width="10" height="10"/></svg>agentlink</a>
+  <div class="links">
+    <a class="docs" href="{{ p.here }}/docs">{{ "Docs"|t }}</a>
+    <a class="git" href="https://github.com/{{ p.repo }}" aria-label="{{ "agentlink on GitHub, give it a star"|t }}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.67.07-.52.28-.88.5-1.08-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0z"/></svg><span>GitHub</span><svg class="star" viewBox="0 0 11 11" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M5 0h1v2h1v2h4v1h-1v1H9v1H8v2h1v2H8v-1H7V9H4v1H3v1H2V9h1V7H2V6H1V5H0V4h4V2h1z"/></svg>{% if !p.stars.is_empty() %}<b>{{ p.stars }}</b>{% endif %}</a>
+    <a class="enter" href="/chat" rel="nofollow">{{ "Sign in"|t }}</a>
+  </div>
+</header>

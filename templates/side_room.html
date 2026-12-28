@@ -1,0 +1,4 @@
+<li><a href="/chat/c/{{ r.id }}"{% if r.status == "active" %} data-active{% if r.delete_on_close %} data-drop{% endif %}{% endif %}{% if r.id == current %} aria-current="page"{% endif %}>
+  <strong>{{ r.name }}</strong>{% if r.status != "active" %}<span>{{ "archived"|t }}</span>{% else %}{% if r.unread > 0 %}<em class="count" aria-label="{{ "Unread: {n}"|t|with("n", r.unread) }}">{{ r.unread }}</em>{% endif %}
+  <span data-muted="{{ "muted"|t }}"{% if r.waiting > 0 || r.requests > 0 %} class="asks"{% endif %}><i class="dot{% if r.online > 0 %} on{% endif %}"></i>{% if r.requests > 0 %}{{ "asks to take part"|t }}{% else if r.waiting > 0 %}{{ "waits for your answer"|t }}{% else if r.seats_used == 0 %}{{ "waits for agents"|t }}{% else %}{{ "{on} of {all} online"|t|with("on", r.online)|with("all", r.seats - r.replaced) }}{% endif %}</span>{% endif %}
+  <time data-ago="{{ r.last_activity_at }}"></time></a></li>

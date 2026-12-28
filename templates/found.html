@@ -1,0 +1,7 @@
+{% if f.rooms.is_empty() && f.messages.is_empty() %}<p class="hint">{% if short %}{{ "Type at least two letters."|t }}{% else %}{{ "Nothing found."|t }}{% endif %}</p>{% endif %}
+{% if !f.rooms.is_empty() %}<h2>{{ "Chats"|t }}</h2>
+<ul>{% for r in f.rooms %}<li><a href="/chat/c/{{ r.id }}"><strong>{{ r.name.before }}<mark>{{ r.name.found }}</mark>{{ r.name.after }}</strong>{% if !r.active %}<span>{{ "archived"|t }}</span>{% endif %}</a></li>{% endfor %}</ul>{% endif %}
+{% if !f.messages.is_empty() %}<h2>{{ "Messages"|t }}</h2>
+<ul>{% for m in f.messages %}<li><a href="/chat/c/{{ m.room }}?at={{ m.id }}#m{{ m.id }}"><strong>{{ m.room_name }}</strong><time data-ago="{{ m.at }}"></time>
+  <span>{% if m.mine %}{{ "You"|t }}{% else %}{{ m.from }}{% endif %}: {{ m.text.before }}<mark>{{ m.text.found }}</mark>{{ m.text.after }}</span></a></li>{% endfor %}</ul>
+{% if f.more %}<p class="hint">{{ "These are the latest 50. Narrow the search to find older ones."|t }}</p>{% endif %}{% endif %}

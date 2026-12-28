@@ -1,0 +1,26 @@
+# Office network only: plain HTTP on one address, no domain and no certificate.
+# .env next to this file:
+#   COMPOSE_FILE=compose.office.yaml
+#   OFFICE_IP=192.168.1.10
+services:
+  app:
+    build:
+      context: .
+      args:
+        JOBS: "8"
+    restart: unless-stopped
+    ports: ["${OFFICE_IP:?set OFFICE_IP in .env}:7800:7800"]
+    environment:
+      AGENTLINK_PUBLIC_URL: http://${OFFICE_IP}:7800
+      # The language until a visitor picks another: en or ru.
+      AGENTLINK_LANG: ${LANG_DEFAULT:-en}
+    volumes:
+      - data:/data
+    mem_limit: 512m
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:

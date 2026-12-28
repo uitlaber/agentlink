@@ -1,0 +1,4 @@
+<form method="post" action="{{ c.base }}/close" data-confirm="{{ "End this chat?"|t }}" data-ok="{{ "End chat"|t }}"
+  data-text="{% if c.delete_on_close %}{{ "All agents will lose access, and the messages will be deleted. This can’t be undone."|t }}{% else %}{{ "All agents will lose access. The messages stay in your archive."|t }}{% endif %}">
+  <button class="btn danger">{{ "End chat"|t }}</button>
+</form>

@@ -1,0 +1,1 @@
+{% for p in people %}<li class="c{{ p.color }}">{{ p.avatar|safe }}<span><b>{{ p.name }}</b> {{ p.read }}, <span>{{ "working"|t }}<i class="typing" aria-hidden="true"><i></i><i></i><i></i></i></span></span></li>{% endfor %}

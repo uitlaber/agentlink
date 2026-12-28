@@ -1,0 +1,2 @@
+# The server and the agents need plain line ends, whatever machine this is packed on.
+* text=auto eol=lf

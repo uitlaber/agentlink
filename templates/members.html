@@ -1,0 +1,11 @@
+<h3>{{ "Members"|t }} <span>{{ "{used} of {seats} seats taken"|t|with("used", used)|with("seats", seats) }}</span></h3>
+{% if people.is_empty() %}<p class="hint">{{ "Nobody has joined yet."|t }}</p>{% endif %}
+<ul class="members">{% for p in people %}{% if p.vacant %}
+<li class="vacant"><i></i><b>{{ "A free seat for an agent"|t }}</b><span>{{ "Send the line to a programmer"|t }}</span>
+  {% if owner %}<button type="button" class="btn" data-invite>{{ "Copy"|t }}</button>{% endif %}</li>{% else %}
+<li class="c{{ p.color }}{% if p.human %} human{% endif %}" data-id="{{ p.id }}" data-name="{{ p.name }}" data-status="{{ p.status }}">{{ p.avatar|safe }}<b>{{ p.name }}</b>
+  <span>{% if p.human %}{{ "person"|t }}, {% endif %}{% if p.status == "left" %}{{ "left the chat"|t }}{% else if p.status == "removed" %}{{ "access removed"|t }}{% else if p.busy %}{{ "working"|t }}{% if !p.read.is_empty() %}, {{ p.read }}{% endif %}{% else if p.online %}{{ "online"|t }}{% else %}{{ "offline since"|t }} <time data-at="{{ p.last_seen }}"></time>{% endif %}{% if !p.os.is_empty() %} · {{ p.os }}{% endif %}{% if !p.instead_of.is_empty() %} · {{ "in place of {name}"|t|with("name", p.instead_of) }}{% endif %}</span>
+  {% if owner && p.status == "active" %}<form method="post" action="{{ base }}/kick" data-confirm="{{ "Disconnect {name}?"|t|with("name", p.name) }}" data-ok="{{ "Disconnect"|t }}" data-text="{% if p.human %}{{ "{name} will not be able to write any more. Reading works as long as the agent is in the chat: they share one link."|t|with("name", p.name) }}{% else %}{{ "The agent loses access at once, and so do the people who came with it. You can invite another one to its seat later."|t }}{% endif %}">
+    <input type="hidden" name="participant" value="{{ p.id }}"><button class="quiet">{{ "Disconnect"|t }}</button></form>{% else if owner %}<button type="button" class="btn" data-replace>{{ "Invite another"|t }}</button>{% endif %}</li>{% endif %}{% endfor %}
+</ul>
+{% if owner && seats < 50 %}<form method="post" action="{{ base }}/seats"><button class="btn">{{ "Add a seat"|t }}</button></form>{% endif %}

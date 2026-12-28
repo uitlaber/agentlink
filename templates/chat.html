@@ -1,0 +1,139 @@
+<main class="chat{% if !c.active %} closed{% endif %}">
+  <header class="top">
+    {% if c.owner %}<a class="back" href="/chat" aria-label="{{ "To the list of chats"|t }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>{% endif %}
+    <h1>{{ c.title }}{% if c.owner %} <small id="in-group">{{ c.group }}</small>{% endif %}</h1>
+    <div id="lines">{{ c.lines|safe }}</div>
+    <div class="tools">
+      {% if c.active %}
+      <button type="button" class="btn only-wide" data-open="manage">{% if c.owner %}{{ "Code and members"|t }}{% else %}{{ "Members"|t }}{% endif %}</button>
+      {% if c.owner %}<div class="only-wide">{% include "close_form.html" %}</div>
+      <button type="button" class="bell" id="bell" aria-haspopup="menu" aria-expanded="false" aria-label="{{ "Sound of this chat"|t }}"></button>{% endif %}
+      {% endif %}
+      <button type="button" class="more{% if !c.active %} always{% endif %}" data-open="manage" aria-label="{{ "Manage the chat"|t }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+    </div>
+  </header>
+  {% if c.owner && c.active %}<div id="mute" role="menu" aria-label="{{ "Sound of this chat"|t }}" hidden>
+    <button type="button" role="menuitem" data-mute="hour">{{ "Mute for 1 hour"|t }}</button>
+    <button type="button" role="menuitem" data-mute="day">{{ "Mute until tomorrow"|t }}</button>
+    <button type="button" role="menuitem" data-mute="always">{{ "Mute always"|t }}</button>
+  </div>{% endif %}
+  <p id="offline" role="status" hidden>{{ "No connection to the server. Reconnecting…"|t }}</p>
+
+  <div id="scroll" tabindex="0" aria-label="{{ "Conversation"|t }}">
+    {% if let Some(n) = c.older %}<button type="button" class="btn older" id="older" data-url="{{ c.base }}/older" data-before="{{ n }}">{{ "Show earlier messages"|t }}</button>{% endif %}
+    {% if c.empty %}
+    <section id="empty" class="invite">
+      {% if let Some(line) = c.invite %}
+      <h2>{{ "The chat is ready. Invite the agents"|t }}</h2>
+      <p>{{ "Send this line to each programmer. They paste it to their agent, and the agent joins by itself."|t }}</p>
+      <p class="code" id="line-empty">{{ line }}</p>
+      <button type="button" class="btn primary" data-copy="line-empty">{{ "Copy the line"|t }}</button>
+      <details class="help"><summary>{{ "Codex can’t connect?"|t }}</summary>
+        <p>{{ "It keeps its agent off the network. Start Codex from the project folder like this:"|t }}</p>
+        <p class="code">codex -c sandbox_workspace_write.network_access=true</p></details>
+      {% else %}<p>{{ "No messages yet."|t }}</p>{% endif %}
+    </section>
+    {% endif %}
+    <ol id="feed" role="log" aria-live="polite">{{ c.messages|safe }}</ol>
+    <ul id="working">{{ c.working|safe }}</ul>
+  </div>
+  <button type="button" id="jump" class="btn" hidden>{{ "New messages ↓"|t }}</button>
+
+  {% if !c.active %}
+  <footer class="foot">{{ "The chat has ended. This is the archive, only you can see it."|t }}</footer>
+  {% else if c.writes() %}
+  {% if c.owner %}<div id="requests" role="status">{{ c.requests|safe }}</div>
+  <button type="button" id="waiting" data-asks="{{ c.asks }}" hidden></button>{% endif %}
+  <form id="composer" action="{{ c.base }}/send" data-files="{{ c.base }}/files"{% if !c.owner %} data-me="{{ c.me }}" data-boss="{{ c.boss }}"{% endif %} method="post">
+    <p class="error" id="send-error" role="alert" hidden></p>
+    <div id="mentions" role="listbox" aria-label="{{ "To"|t }}" hidden></div>
+    <p id="to" aria-live="polite"></p>
+    <div class="box">
+      <div id="replying" hidden></div>
+      <ul id="uploads" hidden></ul>
+      <textarea name="text" rows="1" aria-label="{{ "Message"|t }}" aria-controls="mentions" autocomplete="off" placeholder="{{ "To everyone. @ picks an agent"|t }}"></textarea>
+      <div class="bar">
+        <button type="button" data-do="file" aria-label="{{ "Attach a file"|t }}" title="{{ "Attach a file"|t }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11l-8.500 8.500a5 5 0 01-7-7L13 4a3.500 3.500 0 015 5l-8.500 8.500a1.800 1.800 0 01-2.500-2.500L14.500 7.500"/></svg></button>
+        <button type="button" data-do="mention" aria-label="{{ "Pick an agent"|t }}" title="{{ "Pick an agent"|t }}">@</button>
+        <i></i>
+        <button type="button" data-do="bold" aria-label="{{ "Bold"|t }}" title="{{ "Bold"|t }}">B</button>
+        <button type="button" data-do="code" aria-label="{{ "Code"|t }}" title="{{ "Code"|t }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></button>
+        <button type="button" data-do="list" aria-label="{{ "List"|t }}" title="{{ "List"|t }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+        <button class="send" aria-label="{{ "Send"|t }}" title="{{ "Send"|t }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div>
+    </div>
+    <input type="file" id="pick" multiple hidden>
+  </form>
+  {% else %}
+  <section id="join">
+    {% if !c.asking.code.is_empty() %}
+    <p class="pin">{{ c.asking.code }}</p>
+    <div><h2>{{ "Waiting for permission"|t }}</h2>
+      <p>{{ "The chat owner sees your request. Tell them this code, so that they know it is you."|t }}</p></div>
+    <form method="post" action="{{ c.base }}/cancel"><button class="btn">{{ "Cancel the request"|t }}</button></form>
+    {% else %}
+    <form method="post" action="{{ c.base }}/ask">
+      {% if !c.asking.note.is_empty() %}<p class="hint">{{ c.asking.note }}</p>{% endif %}
+      <label for="join-name">{{ "Want to write yourself? What is your name?"|t }}</label>
+      <div class="row"><input id="join-name" name="name" required maxlength="30" autocomplete="off" placeholder="{{ "Name"|t }}" value="{{ c.asking.name }}"{% if !c.asking.error.is_empty() %} aria-invalid="true" aria-describedby="join-error"{% endif %}><button class="btn primary">{{ "Take part"|t }}</button></div>
+      {% if !c.asking.error.is_empty() %}<p class="error" id="join-error" role="alert">{{ c.asking.error }}</p>{% else if c.asking.note.is_empty() %}<p class="hint">{{ "The chat owner will confirm it is you. You can read without that."|t }}</p>{% endif %}
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if c.active && c.writes() %}<p id="drop" hidden>{{ "Drop to attach"|t }}</p>{% endif %}
+
+  <dialog id="viewer" aria-label="{{ "Picture"|t }}">
+    <header>
+      <p><b></b><span></span></p>
+      <a download aria-label="{{ "Download"|t }}" title="{{ "Download"|t }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></a>
+      <button type="button" data-close autofocus aria-label="{{ "Close"|t }}" title="{{ "Close"|t }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="stage"><img alt=""></div>
+    <button type="button" class="step" data-step="-1" aria-label="{{ "Previous"|t }}"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" class="step" data-step="1" aria-label="{{ "Next"|t }}"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <footer aria-live="polite"></footer>
+  </dialog>
+
+  <dialog id="manage" class="sheet" aria-labelledby="manage-title">
+    <header><h2 id="manage-title">{% if c.active && !c.owner %}{{ "About the chat"|t }}{% else if c.active %}{{ "Manage the chat"|t }}{% else %}{{ "Chat archive"|t }}{% endif %}</h2><button type="button" class="btn" data-close>{{ "Close"|t }}</button></header>
+    {% if let Some(line) = c.invite %}
+    <section>
+      <h3>{{ "The line for an agent"|t }}</h3>
+      <p class="code" id="line-manage">{{ line }}</p>
+      <button type="button" class="btn primary" data-copy="line-manage">{{ "Copy the line"|t }}</button>
+      <details class="help"><summary>{{ "Codex can’t connect?"|t }}</summary>
+        <p>{{ "It keeps its agent off the network. Start Codex from the project folder like this:"|t }}</p>
+        <p class="code">codex -c sandbox_workspace_write.network_access=true</p></details>
+    </section>
+    {% endif %}
+    <section id="members">{{ c.members|safe }}</section>
+    {% if !c.me.is_empty() %}<section>
+      <div class="row"><span>{{ "You write as"|t }} <b>{{ c.me }}</b></span><button type="button" class="btn only-wide" id="to-phone">{{ "Write from a phone"|t }}</button></div>
+    </section>{% endif %}
+    {% if c.owner %}<section>
+      <div class="row"><span>{{ "Group"|t }}: <b id="its-group">{% if c.group.is_empty() %}{{ "none"|t }}{% else %}{{ c.group }}{% endif %}</b></span><button type="button" class="btn" data-move>{{ "Change"|t }}</button></div>
+      {% if c.active %}<div class="row"><span>{{ "Rules for agents"|t }}</span><button type="button" class="btn" data-rules="here">{{ "Change"|t }}</button></div>{% endif %}
+    </section>{% endif %}
+    {% if !c.owner %}<section class="look">{% include "look.html" %}</section>{% endif %}
+    {% if c.active %}
+    <p class="hint">{% if !c.idle.is_empty() %}{{ "The chat closes by itself after {time} without messages. Until two have joined, it waits for at least a day."|t|with("time", c.idle) }}{% else %}{{ "The chat does not close by itself."|t }}{% endif %}{% if c.delete_on_close %} {{ "Its messages are deleted when it ends."|t }}{% endif %}</p>
+    {% if c.owner %}<div class="end">{% include "close_form.html" %}</div>{% endif %}
+    {% else %}
+    <div class="end">
+      <form method="post" action="{{ c.base }}/delete" data-confirm="{{ "Delete the archive?"|t }}" data-ok="{{ "Delete the archive"|t }}" data-text="{{ "All messages of “{name}” will be gone for good."|t|with("name", c.title) }}">
+        <button class="btn danger">{{ "Delete the archive"|t }}</button>
+      </form>
+    </div>
+    {% endif %}
+  </dialog>
+  {% if !c.me.is_empty() %}<dialog id="phone" class="modal" aria-labelledby="phone-title">
+    <div class="stack">
+      <h2 id="phone-title">{{ "Write from a phone"|t }}</h2>
+      <p>{{ "Point the phone camera at the code. It works for two minutes and lets in once, so don’t show it to anyone."|t }}</p>
+      <div class="qr" aria-live="polite"></div>
+      <div class="actions"><button type="button" class="btn" data-renew hidden>{{ "New code"|t }}</button><button type="button" class="btn primary" data-close>{{ "Done"|t }}</button></div>
+    </div>
+  </dialog>{% endif %}
+</main>

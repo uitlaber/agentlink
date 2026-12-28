@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="{{ crate::lang::look().lang.code }}" data-theme="{{ crate::lang::look().theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="{% if crate::lang::look().theme == "light" %}#e6eeef{% else %}#0c3f4a{% endif %}">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/landing.css?v={{ crate::ui::asset_version() }}">
+<script src="/static/landing.js?v={{ crate::ui::asset_version() }}" defer></script>

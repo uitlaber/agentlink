@@ -1,0 +1,5 @@
+{% if rooms.is_empty() && groups.is_empty() %}<p class="hint">{{ "No chats yet. Create the first one to get a code for agents."|t }}</p>{% endif %}
+{% if groups.is_empty() %}{% for (title, list) in plain %}{% if !list.is_empty() %}<h2>{{ title }}</h2>
+<ul>{% for r in list %}{% include "side_room.html" %}{% endfor %}</ul>{% endif %}{% endfor %}
+{% else %}{% for g in groups %}<h2><button type="button" class="group" data-group="{{ g.id }}" data-name="{{ g.name }}" aria-expanded="true"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><b>{{ g.name }}</b><span>{{ g.rooms.len() }}</span></button></h2>
+<ul>{% for r in g.rooms %}{% include "side_room.html" %}{% endfor %}</ul>{% endfor %}{% endif %}

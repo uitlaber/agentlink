@@ -1,0 +1,7 @@
+{% for r in list %}<form class="knock" method="post" action="{{ base }}/people">
+  <input type="hidden" name="request" value="{{ r.id }}">
+  <p class="pin">{{ r.code }}</p>
+  <p><b>{{ r.name }}</b> {% if r.again %}{{ "wants to write from one more browser, with agent {agent}."|t|with("agent", r.agent) }}{% else %}{{ "wants to write in the chat, with agent {agent}."|t|with("agent", r.agent) }}{% endif %}
+    <span>{{ "Allow it if your colleague sees the same code."|t }}</span></p>
+  <div><button class="btn" name="allow" value="0">{{ "Refuse"|t }}</button><button class="btn primary" name="allow" value="1">{{ "Allow"|t }}</button></div>
+</form>{% endfor %}

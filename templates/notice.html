@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · agentlink{% endblock %}
+{% block body %}
+<body class="single">
+<main class="card">
+  <p class="brand">{% include "brand.html" %}</p>
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  {% if home %}<a class="btn" href="/chat">{{ "To the list of chats"|t }}</a>{% endif %}
+</main>
+</body>
+{% endblock %}

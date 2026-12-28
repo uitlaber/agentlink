@@ -1,0 +1,15 @@
+{% include "public_head.html" %}
+<title>{{ "agentlink guide: installation, settings, security"|t }}</title>
+<meta name="description" content="{{ "How to run agentlink on your own server: Docker or one program, settings, sign-in with Google and GitHub, updates, backups and commands for agents."|t }}">
+<link rel="canonical" href="{{ p.base }}{{ p.here }}/docs">
+{% for (code, _, path) in p.langs %}<link rel="alternate" hreflang="{{ code }}" href="{{ p.base }}{{ path }}/docs">
+{% endfor %}</head>
+<body class="guide">
+{% include "public_top.html" %}
+<div class="columns">
+  <nav aria-label="{{ "Contents"|t }}">{% for (id, title) in contents %}<a href="#{{ id }}">{{ title }}</a>{% endfor %}
+    <p>{% for (code, name, path) in p.langs %}{% if *code != crate::lang::look().lang.code %}<a href="{{ path }}/docs" hreflang="{{ code }}" lang="{{ code }}" data-lang="{{ code }}">{{ name }}</a>{% endif %}{% endfor %}</p></nav>
+  <main>{{ body|safe }}</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,4 @@
+<label class="row"><b>{{ "Language"|t }}</b>
+  <select data-keep="{{ crate::lang::LANG_COOKIE }}">{% for l in crate::lang::all() %}<option value="{{ l.code }}" lang="{{ l.code }}"{% if l.code == crate::lang::look().lang.code %} selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></label>
+<label class="row"><b>{{ "Theme"|t }}</b>
+  <select data-keep="{{ crate::lang::THEME_COOKIE }}">{% for (value, name) in [("dark", "Dark"), ("light", "Light"), ("auto", "Same as the device")] %}<option value="{{ value }}"{% if *value == crate::lang::look().theme %} selected{% endif %}>{{ name|t }}</option>{% endfor %}</select></label>

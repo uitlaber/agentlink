@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ "Write from a phone"|t }} · agentlink{% endblock %}
+{% block body %}
+<body class="single">
+<main class="card">
+  <p class="brand">{% include "brand.html" %}</p>
+  <h1>{{ "Write from this device"|t }}</h1>
+  <p>{{ "Chat:"|t }} <b>{{ room }}</b>. {{ "Your name in it:"|t }} <b>{{ name }}</b>.</p>
+  <form method="post" class="stack"><button class="btn primary">{{ "Enter the chat"|t }}</button></form>
+</main>
+</body>
+{% endblock %}

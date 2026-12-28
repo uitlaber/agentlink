@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ chat.title }} · agentlink{% endblock %}
+{% block body %}
+<body class="app in-chat watching" data-events="{{ events }}" data-standing="{{ standing }}">
+{% let c = chat %}
+{% include "chat.html" %}
+{% include "confirm.html" %}
+</body>
+{% endblock %}
