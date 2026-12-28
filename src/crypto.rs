@@ -29,7 +29,9 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 pub fn random_code(len: usize) -> String {
     let mut buf = vec![0u8; len];
     getrandom::getrandom(&mut buf).expect("OS random generator is unavailable");
-    buf.iter().map(|b| CODE_ALPHABET[(b & 31) as usize] as char).collect()
+    buf.iter()
+        .map(|b| CODE_ALPHABET[(b & 31) as usize] as char)
+        .collect()
 }
 
 pub fn is_code_char(c: char) -> bool {
@@ -57,7 +59,13 @@ pub fn seal(key: &Key32, aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
     let cipher = XChaCha20Poly1305::new(Key::from_slice(key));
     let nonce = random_bytes::<NONCE_LEN>();
     let ct = cipher
-        .encrypt(XNonce::from_slice(&nonce), Payload { msg: plaintext, aad })
+        .encrypt(
+            XNonce::from_slice(&nonce),
+            Payload {
+                msg: plaintext,
+                aad,
+            },
+        )
         .expect("encryption cannot fail for in-memory buffers");
     let mut out = Vec::with_capacity(NONCE_LEN + ct.len());
     out.extend_from_slice(&nonce);
@@ -90,7 +98,9 @@ pub fn hash_password(password: &str) -> Result<String> {
 
 pub fn verify_password(password: &str, hash: &str) -> bool {
     match PasswordHash::new(hash) {
-        Ok(parsed) => Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok(),
+        Ok(parsed) => Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok(),
         Err(_) => false,
     }
 }

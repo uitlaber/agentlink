@@ -53,7 +53,11 @@ impl IntoResponse for AppError {
         if let AppError::Internal(e) = &self {
             tracing::error!("internal error: {e:#}");
         }
-        (self.status(), Json(serde_json::json!({ "error": self.message() }))).into_response()
+        (
+            self.status(),
+            Json(serde_json::json!({ "error": self.message() })),
+        )
+            .into_response()
     }
 }
 

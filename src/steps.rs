@@ -59,7 +59,9 @@ pub struct Progress {
 fn line(raw: &str, what: &str) -> Result<String> {
     let text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.chars().count() > MAX_TEXT {
-        return Err(AppError::BadRequest(format!("{what} is longer than {MAX_TEXT} characters")));
+        return Err(AppError::BadRequest(format!(
+            "{what} is longer than {MAX_TEXT} characters"
+        )));
     }
     Ok(text)
 }
@@ -67,7 +69,9 @@ fn line(raw: &str, what: &str) -> Result<String> {
 /// The new list, with the times of steps that were there before.
 pub fn update(old: &[Step], new: &[NewStep], ts: i64) -> Result<Progress> {
     if new.is_empty() || new.len() > MAX_STEPS {
-        return Err(AppError::BadRequest(format!("a list has 1 to {MAX_STEPS} steps")));
+        return Err(AppError::BadRequest(format!(
+            "a list has 1 to {MAX_STEPS} steps"
+        )));
     }
     let mut steps: Vec<Step> = Vec::with_capacity(new.len());
     for s in new {
@@ -76,16 +80,36 @@ pub fn update(old: &[Step], new: &[NewStep], ts: i64) -> Result<Progress> {
             return Err(AppError::BadRequest("a step must not be empty".into()));
         }
         if steps.iter().any(|x| x.text == text) {
-            return Err(AppError::BadRequest(format!("step '{text}' is there twice")));
+            return Err(AppError::BadRequest(format!(
+                "step '{text}' is there twice"
+            )));
         }
         let was = old.iter().find(|x| x.text == text);
         let started = was.and_then(|x| x.started);
         let (started, ended) = match s.state {
             State::Wait => (None, None),
-            State::Now => (if was.is_some_and(|x| x.state == State::Now) { started } else { Some(ts) }, None),
-            end => (started, was.filter(|x| x.state == end).and_then(|x| x.ended).or(Some(ts))),
+            State::Now => (
+                if was.is_some_and(|x| x.state == State::Now) {
+                    started
+                } else {
+                    Some(ts)
+                },
+                None,
+            ),
+            end => (
+                started,
+                was.filter(|x| x.state == end)
+                    .and_then(|x| x.ended)
+                    .or(Some(ts)),
+            ),
         };
-        steps.push(Step { text, state: s.state, note: line(&s.note, "a note")?, started, ended });
+        steps.push(Step {
+            text,
+            state: s.state,
+            note: line(&s.note, "a note")?,
+            started,
+            ended,
+        });
     }
     Ok(Progress { steps, updated: ts })
 }
@@ -95,7 +119,15 @@ mod tests {
     use super::*;
 
     fn list(states: &[State]) -> Vec<NewStep> {
-        states.iter().enumerate().map(|(i, s)| NewStep { text: format!("step {i}"), state: *s, note: String::new() }).collect()
+        states
+            .iter()
+            .enumerate()
+            .map(|(i, s)| NewStep {
+                text: format!("step {i}"),
+                state: *s,
+                note: String::new(),
+            })
+            .collect()
     }
 
     #[test]
@@ -109,7 +141,10 @@ mod tests {
         assert_eq!((c[0].seconds(), c[1].started), (Some(40), Some(140)));
         // Taken up once more, it is timed anew; never started, it has no time.
         let d = update(&c, &list(&[Now, Failed, Done]), 300).unwrap().steps;
-        assert_eq!((d[0].started, d[1].seconds(), d[2].seconds()), (Some(300), Some(160), None));
+        assert_eq!(
+            (d[0].started, d[1].seconds(), d[2].seconds()),
+            (Some(300), Some(160), None)
+        );
     }
 
     #[test]

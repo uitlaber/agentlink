@@ -97,7 +97,14 @@ impl Provider {
             .append_pair("state", state)
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256")
-            .append_pair("scope", if self.kind == Kind::Google { "openid email profile" } else { "read:user user:email" })
+            .append_pair(
+                "scope",
+                if self.kind == Kind::Google {
+                    "openid email profile"
+                } else {
+                    "read:user user:email"
+                },
+            )
             // Several accounts in one browser: let the person choose.
             .append_pair("prompt", "select_account");
         Ok(url.into())
@@ -141,8 +148,17 @@ impl SignIn {
             .user_agent("agentlink")
             .build()
             .expect("the HTTP client has only fixed settings");
-        let owners = owners.split(',').map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty()).collect();
-        SignIn { providers, owners, accounts, http }
+        let owners = owners
+            .split(',')
+            .map(|e| e.trim().to_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect();
+        SignIn {
+            providers,
+            owners,
+            accounts,
+            http,
+        }
     }
 
     /// Only the password works.
@@ -156,7 +172,13 @@ impl SignIn {
 
     /// Exchanges the code from the provider for the person behind it. An
     /// account without a verified email is refused with `Forbidden`.
-    pub async fn person(&self, p: &Provider, code: &str, verifier: &str, back: &str) -> Result<Person> {
+    pub async fn person(
+        &self,
+        p: &Provider,
+        code: &str,
+        verifier: &str,
+        back: &str,
+    ) -> Result<Person> {
         let form = [
             ("grant_type", "authorization_code"),
             ("client_id", &p.client_id),
@@ -170,24 +192,51 @@ impl SignIn {
         let (subject, email, name) = match p.kind {
             Kind::Google => {
                 let g: GoogleProfile = answer(read(&p.profile_url)).await?;
-                (g.sub, g.email.filter(|_| g.email_verified), g.name.unwrap_or_default())
+                (
+                    g.sub,
+                    g.email.filter(|_| g.email_verified),
+                    g.name.unwrap_or_default(),
+                )
             }
             Kind::GitHub => {
                 let g: GitHubProfile = answer(read(&p.profile_url)).await?;
-                let emails: Vec<GitHubEmail> = answer(read(&format!("{}/emails", p.profile_url))).await?;
-                let email = emails.into_iter().find(|e| e.primary && e.verified).map(|e| e.email);
-                (g.id.to_string(), email, g.name.filter(|n| !n.trim().is_empty()).unwrap_or(g.login))
+                let emails: Vec<GitHubEmail> =
+                    answer(read(&format!("{}/emails", p.profile_url))).await?;
+                let email = emails
+                    .into_iter()
+                    .find(|e| e.primary && e.verified)
+                    .map(|e| e.email);
+                (
+                    g.id.to_string(),
+                    email,
+                    g.name.filter(|n| !n.trim().is_empty()).unwrap_or(g.login),
+                )
             }
         };
-        let email = email.ok_or_else(|| AppError::Forbidden("the account has no verified email".into()))?;
-        Ok(Person { provider: p.key(), subject, email: email.trim().to_lowercase(), name })
+        let email =
+            email.ok_or_else(|| AppError::Forbidden("the account has no verified email".into()))?;
+        Ok(Person {
+            provider: p.key(),
+            subject,
+            email: email.trim().to_lowercase(),
+            name,
+        })
     }
 }
 
 /// Errors carry the address and the status, never the secret or the token.
 async fn answer<T: DeserializeOwned>(req: reqwest::RequestBuilder) -> Result<T> {
-    let res = req.header(ACCEPT, "application/json").send().await.map_err(anyhow::Error::from)?;
-    Ok(res.error_for_status().map_err(anyhow::Error::from)?.json().await.map_err(anyhow::Error::from)?)
+    let res = req
+        .header(ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(anyhow::Error::from)?;
+    Ok(res
+        .error_for_status()
+        .map_err(anyhow::Error::from)?
+        .json()
+        .await
+        .map_err(anyhow::Error::from)?)
 }
 
 /// A random string for `state` and for the PKCE verifier.

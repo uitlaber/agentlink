@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use crate::error::Result;
+use crate::ids::{RoomId, UserId};
 use crate::service::{App, Room};
 
 const MAX_HITS: usize = 50;
@@ -21,14 +22,14 @@ pub struct Snippet {
 }
 
 pub struct RoomHit {
-    pub id: String,
+    pub id: RoomId,
     pub active: bool,
     pub name: Snippet,
 }
 
 pub struct MsgHit {
     pub id: i64,
-    pub room: String,
+    pub room: RoomId,
     pub room_name: String,
     pub from: String,
     /// Written by the owner.
@@ -63,19 +64,26 @@ fn find(text: &str, what: &[char], before: usize, after: usize) -> Option<Snippe
     let folded: Vec<char> = chars.iter().copied().map(fold).collect();
     let at = folded.windows(what.len()).position(|w| w == what)?;
     let end = at + what.len();
-    let (from, to) = (at.saturating_sub(before), end.saturating_add(after).min(chars.len()));
+    let (from, to) = (
+        at.saturating_sub(before),
+        end.saturating_add(after).min(chars.len()),
+    );
     let cut = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
     Some(Snippet {
         before: format!("{}{}", if from > 0 { "…" } else { "" }, cut(from, at)),
         found: cut(at, end),
-        after: format!("{}{}", cut(end, to), if to < chars.len() { "…" } else { "" }),
+        after: format!(
+            "{}{}",
+            cut(end, to),
+            if to < chars.len() { "…" } else { "" }
+        ),
     })
 }
 
 impl App {
     /// Names of chats and texts of messages that contain `query`; the newest
     /// first. Fewer than two characters find nothing.
-    pub async fn search(&self, owner_id: i64, query: &str) -> Result<Found> {
+    pub async fn search(&self, owner_id: UserId, query: &str) -> Result<Found> {
         let what: Vec<char> = squeeze(query).chars().map(fold).collect();
         let mut out = Found::default();
         if !(2..=100).contains(&what.len()) {
@@ -84,14 +92,18 @@ impl App {
         let rooms = self.all_rooms(owner_id).await?;
         for r in &rooms {
             if let Some(name) = find(&r.name, &what, usize::MAX, usize::MAX) {
-                out.rooms.push(RoomHit { id: r.id.clone(), active: r.status == "active", name });
+                out.rooms.push(RoomHit {
+                    id: r.id.clone(),
+                    active: r.status == "active",
+                    name,
+                });
             }
         }
         let rooms: HashMap<&str, &Room> = rooms.iter().map(|r| (r.id.as_str(), r)).collect();
 
         let mut last = i64::MAX;
         loop {
-            let rows: Vec<(i64, String, String, String, Vec<u8>, i64)> = sqlx::query_as(
+            let rows: Vec<(i64, RoomId, String, String, Vec<u8>, i64)> = sqlx::query_as(
                 "SELECT m.id, m.room_id, m.sender, m.kind, m.body_ct, m.created_at FROM messages m \
                  JOIN rooms r ON r.id = m.room_id \
                  WHERE r.owner_id = ? AND m.id < ? AND m.kind IN ('agent', 'human', 'owner') ORDER BY m.id DESC LIMIT ?",
@@ -101,14 +113,20 @@ impl App {
             .bind(BATCH)
             .fetch_all(&self.db)
             .await?;
-            let Some(row) = rows.last() else { return Ok(out) };
+            let Some(row) = rows.last() else {
+                return Ok(out);
+            };
             last = row.0;
             for (id, room_id, from, kind, ct, at) in rows {
                 // Not there: made or deleted while we are searching.
-                let Some(room) = rooms.get(room_id.as_str()) else { continue };
+                let Some(room) = rooms.get(room_id.as_str()) else {
+                    continue;
+                };
                 // The same as people see: without the marks of the markup.
                 let text = squeeze(&room.open_text(&ct)?.replace("**", "").replace('`', ""));
-                let Some(text) = find(&text, &what, BEFORE, AFTER) else { continue };
+                let Some(text) = find(&text, &what, BEFORE, AFTER) else {
+                    continue;
+                };
                 if out.messages.len() == MAX_HITS {
                     out.more = true;
                     return Ok(out);
@@ -145,7 +163,10 @@ mod tests {
     #[test]
     fn long_texts_are_cut_around_the_match() {
         let s = f("0123456789 цель 0123456789", "цель").unwrap();
-        assert_eq!((s.before.as_str(), s.found.as_str(), s.after.as_str()), ("…6789 ", "цель", " 0123…"));
+        assert_eq!(
+            (s.before.as_str(), s.found.as_str(), s.after.as_str()),
+            ("…6789 ", "цель", " 0123…")
+        );
         let s = f("цель", "цель").unwrap();
         assert_eq!((s.before.as_str(), s.after.as_str()), ("", ""));
     }

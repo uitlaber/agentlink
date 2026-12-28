@@ -7,7 +7,8 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, FromRequestParts, Path, Query, Request, State};
 use axum::http::header::{
-    USER_AGENT, AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HOST, X_CONTENT_TYPE_OPTIONS,
+    AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HOST, USER_AGENT,
+    X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
@@ -18,12 +19,15 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::oauth::SignIn;
+use crate::error::{AppError, Result};
+use crate::ids::{MemberId, RoomId, UserId};
 use crate::landing::HIDDEN;
 use crate::lang::{tf, Lang};
-use crate::error::{AppError, Result};
+use crate::oauth::SignIn;
+use crate::service::{
+    detect_os, to_end, App, Ctx, FileInfo, NewMsg, NewRoom, DAY_MINUTES, MAX_FILE_BYTES,
+};
 use crate::steps::NewStep;
-use crate::service::{detect_os, to_end, App, Ctx, FileInfo, NewMsg, NewRoom, DAY_MINUTES, MAX_FILE_BYTES};
 
 const AGENT_TXT: &str = include_str!("../static/agent.txt");
 
@@ -50,7 +54,10 @@ pub(crate) struct ClientAddr(pub String);
 impl FromRequestParts<ApiState> for ClientAddr {
     type Rejection = Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, st: &ApiState) -> std::result::Result<Self, Infallible> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        st: &ApiState,
+    ) -> std::result::Result<Self, Infallible> {
         let forwarded = parts
             .headers
             .get("x-forwarded-for")
@@ -59,7 +66,12 @@ impl FromRequestParts<ApiState> for ClientAddr {
             // The last entry is the one our own proxy added.
             .and_then(|v| v.rsplit(',').next())
             .map(|v| v.trim().to_string());
-        let direct = || parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string());
+        let direct = || {
+            parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|c| c.0.ip().to_string())
+        };
         Ok(ClientAddr(forwarded.or_else(direct).unwrap_or_default()))
     }
 }
@@ -74,7 +86,10 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/login", post(login))
         .route("/api/rooms", post(create_room).get(list_rooms))
         .route("/api/rooms/{id}", get(room_detail).delete(delete_room))
-        .route("/api/rooms/{id}/messages", get(owner_messages).post(owner_send))
+        .route(
+            "/api/rooms/{id}/messages",
+            get(owner_messages).post(owner_send),
+        )
         .route("/api/rooms/{id}/close", post(owner_close))
         .route("/api/rooms/{id}/kick", post(kick))
         .route("/api/rooms/{id}/seats", post(set_seats))
@@ -102,8 +117,15 @@ pub fn router(state: ApiState) -> Router {
 
 /// Windows PowerShell 5 reads JSON as Latin-1 unless told otherwise.
 async fn name_charset(mut res: Response) -> Response {
-    if res.headers().get(CONTENT_TYPE).is_some_and(|v| v == "application/json") {
-        res.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json; charset=utf-8"));
+    if res
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|v| v == "application/json")
+    {
+        res.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
     }
     res
 }
@@ -111,13 +133,18 @@ async fn name_charset(mut res: Response) -> Response {
 /// Reads an upload. Called only after the sender has proved who it is, so a
 /// stranger cannot make the server hold 20 MB for every request.
 pub(crate) async fn file_body(req: Request) -> Result<Bytes> {
-    axum::body::to_bytes(req.into_body(), MAX_FILE_BYTES).await.map_err(|e| {
-        if e.into_inner().is::<http_body_util::LengthLimitError>() {
-            AppError::TooLarge(format!("the file is larger than {} MB", MAX_FILE_BYTES >> 20))
-        } else {
-            AppError::BadRequest("the upload was cut off".into())
-        }
-    })
+    axum::body::to_bytes(req.into_body(), MAX_FILE_BYTES)
+        .await
+        .map_err(|e| {
+            if e.into_inner().is::<http_body_util::LengthLimitError>() {
+                AppError::TooLarge(format!(
+                    "the file is larger than {} MB",
+                    MAX_FILE_BYTES >> 20
+                ))
+            } else {
+                AppError::BadRequest("the upload was cut off".into())
+            }
+        })
 }
 
 #[derive(Deserialize)]
@@ -128,12 +155,27 @@ pub(crate) struct UploadQuery {
 
 /// Sends a file so that nothing in it can run on this site.
 pub(crate) fn file_response(file: &FileInfo, body: Vec<u8>, inline: bool) -> Response {
-    let plain: String =
-        file.name.chars().map(|c| if c.is_ascii_graphic() && !"\"\\%;".contains(c) { c } else { '_' }).collect();
+    let plain: String = file
+        .name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_graphic() && !"\"\\%;".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let coded: String = file
         .name
         .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect();
     let how = if inline { "inline" } else { "attachment" };
     let disposition = format!("{how}; filename=\"{plain}\"; filename*=UTF-8''{coded}");
@@ -146,7 +188,10 @@ pub(crate) fn file_response(file: &FileInfo, body: Vec<u8>, inline: bool) -> Res
             (CONTENT_TYPE, mime),
             (CONTENT_DISPOSITION, disposition),
             (X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
-            (CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox".to_string()),
+            (
+                CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox".to_string(),
+            ),
         ],
         body,
     )
@@ -157,7 +202,10 @@ pub(crate) fn base_url(st: &ApiState, headers: &HeaderMap) -> String {
     if let Some(url) = &st.public_url {
         return url.trim_end_matches('/').to_string();
     }
-    let host = headers.get(HOST).and_then(|h| h.to_str().ok()).unwrap_or("localhost:7800");
+    let host = headers
+        .get(HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("localhost:7800");
     format!("http://{host}")
 }
 
@@ -165,13 +213,18 @@ fn bearer(headers: &HeaderMap) -> Result<&str> {
     headers
         .get(AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
-        .and_then(|h| h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")))
+        .and_then(|h| {
+            h.strip_prefix("Bearer ")
+                .or_else(|| h.strip_prefix("bearer "))
+        })
         .map(str::trim)
         .filter(|t| !t.is_empty())
-        .ok_or_else(|| AppError::Unauthorized("missing 'Authorization: Bearer <token>' header".into()))
+        .ok_or_else(|| {
+            AppError::Unauthorized("missing 'Authorization: Bearer <token>' header".into())
+        })
 }
 
-async fn owner(st: &ApiState, headers: &HeaderMap) -> Result<(i64, String)> {
+async fn owner(st: &ApiState, headers: &HeaderMap) -> Result<(UserId, String)> {
     st.app.auth_user(bearer(headers)?).await
 }
 
@@ -198,8 +251,14 @@ struct LoginReq {
     password: String,
 }
 
-async fn login(State(st): St, ClientAddr(from): ClientAddr, Json(req): Json<LoginReq>) -> Result<Json<Value>> {
-    Ok(Json(json!({ "token": st.app.login_from(&from, &req.password).await? })))
+async fn login(
+    State(st): St,
+    ClientAddr(from): ClientAddr,
+    Json(req): Json<LoginReq>,
+) -> Result<Json<Value>> {
+    Ok(Json(
+        json!({ "token": st.app.login_from(&from, &req.password).await? }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -223,12 +282,18 @@ fn default_idle_days() -> i64 {
     7
 }
 
-async fn create_room(State(st): St, headers: HeaderMap, Json(req): Json<CreateRoomReq>) -> Result<Json<Value>> {
+async fn create_room(
+    State(st): St,
+    headers: HeaderMap,
+    Json(req): Json<CreateRoomReq>,
+) -> Result<Json<Value>> {
     let (uid, _) = owner(&st, &headers).await?;
     let new = NewRoom {
         name: req.name,
         seats: req.seats,
-        idle_minutes: req.idle_minutes.unwrap_or_else(|| req.idle_days.saturating_mul(DAY_MINUTES)),
+        idle_minutes: req
+            .idle_minutes
+            .unwrap_or_else(|| req.idle_days.saturating_mul(DAY_MINUTES)),
         delete_on_close: req.delete_on_close,
     };
     let (id, code) = st.app.create_room(uid, new).await?;
@@ -241,18 +306,33 @@ async fn list_rooms(State(st): St, headers: HeaderMap) -> Result<Json<Value>> {
     Ok(Json(json!({ "rooms": st.app.list_rooms(uid).await? })))
 }
 
-async fn room_detail(State(st): St, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
+async fn room_detail(
+    State(st): St,
+    headers: HeaderMap,
+    Path(id): Path<RoomId>,
+) -> Result<Json<Value>> {
     let (uid, _) = owner(&st, &headers).await?;
     let detail = st.app.room_detail(uid, &id).await?;
-    let line = detail.code.as_deref().map(|c| invite_line(&base_url(&st, &headers), c));
+    let line = detail
+        .code
+        .as_deref()
+        .map(|c| invite_line(&base_url(&st, &headers), c));
     let mut v = serde_json::to_value(detail).map_err(|e| AppError::Internal(e.into()))?;
     v["invite_line"] = json!(line);
     Ok(Json(v))
 }
 
-async fn delete_room(State(st): St, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
+async fn delete_room(
+    State(st): St,
+    headers: HeaderMap,
+    Path(id): Path<RoomId>,
+) -> Result<Json<Value>> {
     let (uid, _) = owner(&st, &headers).await?;
-    to_end(&st.app, |app| async move { app.delete_room(uid, &id).await }).await?;
+    to_end(
+        &st.app,
+        |app| async move { app.delete_room(uid, &id).await },
+    )
+    .await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -265,42 +345,56 @@ struct AfterQuery {
 async fn owner_messages(
     State(st): St,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path(id): Path<RoomId>,
     Query(q): Query<AfterQuery>,
 ) -> Result<Json<Value>> {
     let (uid, _) = owner(&st, &headers).await?;
-    Ok(Json(json!({ "messages": st.app.owner_messages(uid, &id, q.after).await? })))
+    Ok(Json(
+        json!({ "messages": st.app.owner_messages(uid, &id, q.after).await? }),
+    ))
 }
 
 async fn owner_send(
     State(st): St,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path(id): Path<RoomId>,
     Json(req): Json<NewMsg>,
 ) -> Result<Json<Value>> {
     let (uid, name) = owner(&st, &headers).await?;
-    Ok(Json(json!({ "id": st.app.owner_send(uid, &name, &id, &req).await? })))
+    Ok(Json(
+        json!({ "id": st.app.owner_send(uid, &name, &id, &req).await? }),
+    ))
 }
 
-async fn owner_close(State(st): St, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
+async fn owner_close(
+    State(st): St,
+    headers: HeaderMap,
+    Path(id): Path<RoomId>,
+) -> Result<Json<Value>> {
     let (uid, name) = owner(&st, &headers).await?;
-    to_end(&st.app, |app| async move { app.owner_close(uid, &name, &id).await }).await?;
+    to_end(&st.app, |app| async move {
+        app.owner_close(uid, &name, &id).await
+    })
+    .await?;
     Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
 struct KickReq {
-    participant_id: i64,
+    participant_id: MemberId,
 }
 
 async fn kick(
     State(st): St,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path(id): Path<RoomId>,
     Json(req): Json<KickReq>,
 ) -> Result<Json<Value>> {
     let (uid, _) = owner(&st, &headers).await?;
-    to_end(&st.app, |app| async move { app.kick(uid, &id, req.participant_id).await }).await?;
+    to_end(&st.app, |app| async move {
+        app.kick(uid, &id, req.participant_id).await
+    })
+    .await?;
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -312,7 +406,7 @@ struct SeatsReq {
 async fn set_seats(
     State(st): St,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path(id): Path<RoomId>,
     Json(req): Json<SeatsReq>,
 ) -> Result<Json<Value>> {
     let (uid, _) = owner(&st, &headers).await?;
@@ -331,12 +425,18 @@ struct JoinReq {
 
 async fn join(State(st): St, headers: HeaderMap, Json(req): Json<JoinReq>) -> Result<Json<Value>> {
     // PowerShell names its system in the User-Agent, curl does not.
-    let client = headers.get(USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let client = headers
+        .get(USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     let os = match detect_os(req.os.as_deref().unwrap_or("")) {
         "" => detect_os(client),
         os => os,
     };
-    let joined = to_end(&st.app, |app| async move { app.join(&req.code, &req.name, os).await }).await?;
+    let joined = to_end(&st.app, |app| async move {
+        app.join(&req.code, &req.name, os).await
+    })
+    .await?;
     let watch_url = format!("{}/chat/w/{}", base_url(&st, &headers), joined.view_token);
     let mut v = serde_json::to_value(joined).map_err(|e| AppError::Internal(e.into()))?;
     v["watch_url"] = json!(watch_url);
@@ -359,7 +459,11 @@ struct StepsReq {
     steps: Vec<NewStep>,
 }
 
-async fn update_steps(State(st): St, headers: HeaderMap, Json(req): Json<StepsReq>) -> Result<Json<Value>> {
+async fn update_steps(
+    State(st): St,
+    headers: HeaderMap,
+    Json(req): Json<StepsReq>,
+) -> Result<Json<Value>> {
     let ctx = agent(&st, &headers).await?;
     st.app.update_steps(&ctx, req.id, &req.steps).await?;
     Ok(Json(json!({ "ok": true })))
@@ -372,7 +476,11 @@ async fn upload(
     req: Request,
 ) -> Result<Json<FileInfo>> {
     let ctx = agent(&st, &headers).await?;
-    Ok(Json(st.app.agent_add_file(&ctx, &q.name, &file_body(req).await?).await?))
+    Ok(Json(
+        st.app
+            .agent_add_file(&ctx, &q.name, &file_body(req).await?)
+            .await?,
+    ))
 }
 
 async fn download(State(st): St, headers: HeaderMap, Path(id): Path<String>) -> Result<Response> {
@@ -387,9 +495,15 @@ struct ReadQuery {
     wait: u64,
 }
 
-async fn read(State(st): St, headers: HeaderMap, Query(q): Query<ReadQuery>) -> Result<Json<Value>> {
+async fn read(
+    State(st): St,
+    headers: HeaderMap,
+    Query(q): Query<ReadQuery>,
+) -> Result<Json<Value>> {
     let ctx = agent(&st, &headers).await?;
-    Ok(Json(json!({ "messages": st.app.read(&ctx, q.wait).await? })))
+    Ok(Json(
+        json!({ "messages": st.app.read(&ctx, q.wait).await? }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -409,15 +523,23 @@ fn no_bound() -> i64 {
     i64::MAX
 }
 
-async fn history(State(st): St, headers: HeaderMap, Query(q): Query<HistoryQuery>) -> Result<Json<Value>> {
+async fn history(
+    State(st): St,
+    headers: HeaderMap,
+    Query(q): Query<HistoryQuery>,
+) -> Result<Json<Value>> {
     let ctx = agent(&st, &headers).await?;
-    Ok(Json(json!({ "messages": st.app.history(&ctx, q.before, q.limit).await? })))
+    Ok(Json(
+        json!({ "messages": st.app.history(&ctx, q.before, q.limit).await? }),
+    ))
 }
 
 async fn who(State(st): St, headers: HeaderMap) -> Result<Json<Value>> {
     let ctx = agent(&st, &headers).await?;
     let (owner, members) = (st.app.owner_of(&ctx).await?, st.app.who(&ctx).await?);
-    Ok(Json(json!({ "room": ctx.room.name, "you": ctx.name, "owner": owner, "idle_minutes": ctx.room.idle_minutes, "rules": st.app.rules(&ctx.room).await?, "members": members })))
+    Ok(Json(
+        json!({ "room": ctx.room.name, "you": ctx.name, "owner": owner, "idle_minutes": ctx.room.idle_minutes, "rules": st.app.rules(&ctx.room).await?, "members": members }),
+    ))
 }
 
 async fn leave(State(st): St, headers: HeaderMap) -> Result<Json<Value>> {
@@ -428,6 +550,10 @@ async fn leave(State(st): St, headers: HeaderMap) -> Result<Json<Value>> {
 
 async fn close(State(st): St, headers: HeaderMap) -> Result<Json<Value>> {
     let ctx = agent(&st, &headers).await?;
-    to_end(&st.app, |app| async move { app.participant_close(&ctx).await }).await?;
+    to_end(
+        &st.app,
+        |app| async move { app.participant_close(&ctx).await },
+    )
+    .await?;
     Ok(Json(json!({ "ok": true })))
 }

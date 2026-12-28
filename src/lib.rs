@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod db;
 pub mod error;
 pub mod groups;
+pub mod ids;
 pub mod landing;
 pub mod lang;
 pub mod markdown;

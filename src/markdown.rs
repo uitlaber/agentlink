@@ -5,7 +5,10 @@
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 
 pub fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// Byte range of the first "@name" in `text` that is not a part of a longer
@@ -21,7 +24,8 @@ fn find_mention(text: &str, names: &[(&str, usize)]) -> Option<(usize, usize, us
             .iter()
             .enumerate()
             .filter(|(_, (n, _))| {
-                rest.get(..n.len()).is_some_and(|s| s.to_lowercase() == n.to_lowercase())
+                rest.get(..n.len())
+                    .is_some_and(|s| s.to_lowercase() == n.to_lowercase())
                     && !rest[n.len()..].chars().next().is_some_and(in_word)
             })
             .max_by_key(|(_, (n, _))| n.len())
@@ -47,7 +51,11 @@ pub fn to_html(src: &str, mentions: &[(&str, usize)]) -> String {
             let (mut rest, mut out) = (s.as_ref(), String::new());
             while let Some((from, to, who)) = find_mention(rest, mentions) {
                 out += &escape(&rest[..from]);
-                out += &format!("<b class=\"at c{}\">{}</b>", mentions[who].1, escape(&rest[from..to]));
+                out += &format!(
+                    "<b class=\"at c{}\">{}</b>",
+                    mentions[who].1,
+                    escape(&rest[from..to])
+                );
                 rest = &rest[to..];
             }
             Some(Event::InlineHtml(CowStr::from(out + &escape(rest))))
@@ -57,16 +65,22 @@ pub fn to_html(src: &str, mentions: &[(&str, usize)]) -> String {
         Event::SoftBreak => Some(Event::HardBreak),
         Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
             let url = dest_url.trim().to_ascii_lowercase();
-            let ok = ["http://", "https://", "mailto:"].iter().any(|p| url.starts_with(p));
+            let ok = ["http://", "https://", "mailto:"]
+                .iter()
+                .any(|p| url.starts_with(p));
             open_links.push(ok);
             ok.then(|| {
-                let a = format!("<a href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">", escape(&dest_url));
+                let a = format!(
+                    "<a href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">",
+                    escape(&dest_url)
+                );
                 Event::InlineHtml(CowStr::from(a))
             })
         }
-        Event::End(TagEnd::Link | TagEnd::Image) => {
-            open_links.pop().unwrap_or(false).then(|| Event::InlineHtml(CowStr::from("</a>")))
-        }
+        Event::End(TagEnd::Link | TagEnd::Image) => open_links
+            .pop()
+            .unwrap_or(false)
+            .then(|| Event::InlineHtml(CowStr::from("</a>"))),
         other => Some(other),
     });
     let mut out = String::with_capacity(src.len() * 2);
@@ -83,9 +97,18 @@ mod tests {
     #[test]
     fn mentions_light_up_only_in_prose() {
         let html = |src| super::to_html(src, &[("codex", 1), ("codex_win", 2), ("Олег", 3)]);
-        assert_eq!(html("@codex_win, <b>"), "<p><b class=\"at c2\">@codex_win</b>, &lt;b&gt;</p>\n");
+        assert_eq!(
+            html("@codex_win, <b>"),
+            "<p><b class=\"at c2\">@codex_win</b>, &lt;b&gt;</p>\n"
+        );
         assert!(html("да, @олег!").contains("<b class=\"at c3\">@олег</b>!"));
-        for src in ["`@codex`", "```\n@codex\n```", "me@codex.test", "@codex-mac", "@nobody"] {
+        for src in [
+            "`@codex`",
+            "```\n@codex\n```",
+            "me@codex.test",
+            "@codex-mac",
+            "@nobody",
+        ] {
             assert!(!html(src).contains("class=\"at"), "{src}");
         }
         assert_eq!(html("@codex @codex").matches("class=\"at c1").count(), 2);
@@ -93,7 +116,10 @@ mod tests {
 
     #[test]
     fn code_and_identifiers_survive() {
-        assert_eq!(to_html("use `amount_minor` and order_id_x"), "<p>use <code>amount_minor</code> and order_id_x</p>\n");
+        assert_eq!(
+            to_html("use `amount_minor` and order_id_x"),
+            "<p>use <code>amount_minor</code> and order_id_x</p>\n"
+        );
         assert!(to_html("```rust\nlet a: Vec<u8>;\n```").contains("Vec&lt;u8&gt;"));
         assert_eq!(to_html("a\nb"), "<p>a<br />\nb</p>\n");
     }

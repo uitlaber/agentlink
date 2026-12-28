@@ -167,7 +167,11 @@ pub async fn connect(url: &str) -> Result<SqlitePool> {
     let opts = SqliteConnectOptions::from_str(url)?
         .create_if_missing(true)
         .foreign_keys(true)
-        .journal_mode(if in_memory { SqliteJournalMode::Memory } else { SqliteJournalMode::Wal });
+        .journal_mode(if in_memory {
+            SqliteJournalMode::Memory
+        } else {
+            SqliteJournalMode::Wal
+        });
 
     // An in-memory database lives inside one connection, so the pool must keep
     // exactly that connection for its whole life.
@@ -185,13 +189,18 @@ pub async fn connect(url: &str) -> Result<SqlitePool> {
 
     sqlx::raw_sql(SCHEMA).execute(&pool).await?;
     for (table, column, kind, fill) in ADDED {
-        let (there,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?")
-            .bind(table)
-            .bind(column)
-            .fetch_one(&pool)
-            .await?;
+        let (there,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?")
+                .bind(table)
+                .bind(column)
+                .fetch_one(&pool)
+                .await?;
         if there == 0 {
-            sqlx::raw_sql(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}; {fill}")).execute(&pool).await?;
+            sqlx::raw_sql(&format!(
+                "ALTER TABLE {table} ADD COLUMN {column} {kind}; {fill}"
+            ))
+            .execute(&pool)
+            .await?;
         }
     }
     Ok(pool)

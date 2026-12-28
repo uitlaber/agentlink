@@ -39,7 +39,10 @@ pub struct Choice {
 }
 
 #[derive(Deserialize)]
-#[serde(untagged, expecting = "an option must be a string or {\"text\": \"...\", \"note\": \"...\"}")]
+#[serde(
+    untagged,
+    expecting = "an option must be a string or {\"text\": \"...\", \"note\": \"...\"}"
+)]
 enum RawChoice {
     Plain(String),
     Full {
@@ -52,7 +55,10 @@ enum RawChoice {
 impl From<RawChoice> for Choice {
     fn from(raw: RawChoice) -> Self {
         match raw {
-            RawChoice::Plain(text) => Choice { text, note: String::new() },
+            RawChoice::Plain(text) => Choice {
+                text,
+                note: String::new(),
+            },
             RawChoice::Full { text, note } => Choice { text, note },
         }
     }
@@ -81,7 +87,12 @@ impl Answer {
     /// Empty when there is no answer.
     pub fn words(&self) -> String {
         let own = Some(&self.other).filter(|o| !o.is_empty());
-        self.picked.iter().chain(own).map(String::as_str).collect::<Vec<_>>().join(", ")
+        self.picked
+            .iter()
+            .chain(own)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 
@@ -91,7 +102,9 @@ fn line(raw: &str, what: &str, max: usize, may_be_empty: bool) -> Result<String>
         return Err(AppError::BadRequest(format!("{what} must not be empty")));
     }
     if text.chars().count() > max {
-        return Err(AppError::BadRequest(format!("{what} is longer than {max} characters")));
+        return Err(AppError::BadRequest(format!(
+            "{what} is longer than {max} characters"
+        )));
     }
     Ok(text)
 }
@@ -109,7 +122,9 @@ pub fn check(ask: &[Question]) -> Result<Vec<Question>> {
     for q in ask {
         let question = line(&q.question, "a question", MAX_QUESTION, false)?;
         if q.options.len() == 1 || q.options.len() > MAX_OPTIONS {
-            return bad(format!("a question has 2 to {MAX_OPTIONS} options, or none for an answer in free text"));
+            return bad(format!(
+                "a question has 2 to {MAX_OPTIONS} options, or none for an answer in free text"
+            ));
         }
         let mut options: Vec<Choice> = Vec::with_capacity(q.options.len());
         for o in &q.options {
@@ -117,10 +132,19 @@ pub fn check(ask: &[Question]) -> Result<Vec<Question>> {
             if options.iter().any(|x| x.text == text) {
                 return bad(format!("option '{text}' is there twice"));
             }
-            options.push(Choice { text, note: line(&o.note, "a note", MAX_NOTE, true)? });
+            options.push(Choice {
+                text,
+                note: line(&o.note, "a note", MAX_NOTE, true)?,
+            });
         }
         let ready = !options.is_empty();
-        out.push(Question { question, options, many: q.many && ready, other: q.other && ready, optional: q.optional });
+        out.push(Question {
+            question,
+            options,
+            many: q.many && ready,
+            other: q.other && ready,
+            optional: q.optional,
+        });
     }
     Ok(out)
 }
@@ -128,7 +152,11 @@ pub fn check(ask: &[Question]) -> Result<Vec<Question>> {
 /// Puts what was picked into words; refuses what the questions do not allow.
 pub fn answer(ask: &[Question], picks: &[Pick]) -> Result<Vec<Answer>> {
     if picks.len() != ask.len() {
-        return bad(format!("there are {} questions and {} answers", ask.len(), picks.len()));
+        return bad(format!(
+            "there are {} questions and {} answers",
+            ask.len(),
+            picks.len()
+        ));
     }
     ask.iter()
         .zip(picks)
@@ -144,8 +172,13 @@ pub fn answer(ask: &[Question], picks: &[Pick]) -> Result<Vec<Answer>> {
                 return bad(format!("'{}' has no such option", q.question));
             }
             // In the order of the options, each of them once.
-            let picked: Vec<String> =
-                q.options.iter().enumerate().filter(|(n, _)| p.picked.contains(n)).map(|(_, o)| o.text.clone()).collect();
+            let picked: Vec<String> = q
+                .options
+                .iter()
+                .enumerate()
+                .filter(|(n, _)| p.picked.contains(n))
+                .map(|(_, o)| o.text.clone())
+                .collect();
             let count = picked.len() + usize::from(!other.is_empty());
             if count == 0 && !q.optional {
                 return bad(format!("'{}' needs an answer", q.question));
@@ -153,7 +186,11 @@ pub fn answer(ask: &[Question], picks: &[Pick]) -> Result<Vec<Answer>> {
             if count > 1 && !q.many {
                 return bad(format!("'{}' takes one answer", q.question));
             }
-            Ok(Answer { question: q.question.clone(), picked, other })
+            Ok(Answer {
+                question: q.question.clone(),
+                picked,
+                other,
+            })
         })
         .collect()
 }
@@ -162,7 +199,11 @@ pub fn answer(ask: &[Question], picks: &[Pick]) -> Result<Vec<Answer>> {
 pub fn text(answers: &[Answer]) -> String {
     let one = |a: &Answer| {
         let words = a.words();
-        format!("**{}**\n{}", a.question, if words.is_empty() { "—" } else { &words })
+        format!(
+            "**{}**\n{}",
+            a.question,
+            if words.is_empty() { "—" } else { &words }
+        )
     };
     answers.iter().map(one).collect::<Vec<_>>().join("\n\n")
 }
@@ -176,7 +217,10 @@ mod tests {
     }
 
     fn pick(picked: &[usize], other: &str) -> Pick {
-        Pick { picked: picked.to_vec(), other: other.into() }
+        Pick {
+            picked: picked.to_vec(),
+            other: other.into(),
+        }
     }
 
     #[test]
@@ -186,12 +230,21 @@ mod tests {
                 {"question": "Columns?", "options": ["Date", "Sum", "Name"], "many": true},
                 {"question": "Period?", "optional": true}]"#,
         );
-        assert_eq!((q[0].question.as_str(), q[0].options[1].note.as_str()), ("Which format?", "to print"));
+        assert_eq!(
+            (q[0].question.as_str(), q[0].options[1].note.as_str()),
+            ("Which format?", "to print")
+        );
 
         let got = answer(&q, &[pick(&[1], ""), pick(&[2, 0, 2], ""), pick(&[], " ")]).unwrap();
-        assert_eq!(text(&got), "**Which format?**\nPDF\n\n**Columns?**\nDate, Name\n\n**Period?**\n—");
+        assert_eq!(
+            text(&got),
+            "**Which format?**\nPDF\n\n**Columns?**\nDate, Name\n\n**Period?**\n—"
+        );
         let got = answer(&q, &[pick(&[], " ODS "), pick(&[1], ""), pick(&[], "May")]).unwrap();
-        assert_eq!((got[0].other.as_str(), got[2].words().as_str()), ("ODS", "May"));
+        assert_eq!(
+            (got[0].other.as_str(), got[2].words().as_str()),
+            ("ODS", "May")
+        );
 
         for (first, second) in [
             (pick(&[], ""), pick(&[0], "")),      // required
@@ -207,7 +260,7 @@ mod tests {
 
     #[test]
     fn odd_questions_are_refused() {
-        let six = format!("[{}]", vec![r#"{"question": "q"}"#; 6].join(","));
+        let six = format!("[{}]", [r#"{"question": "q"}"#; 6].join(","));
         for json in [
             r#"[{"question": " "}]"#,
             r#"[{"question": "q", "options": ["a"]}]"#,
@@ -216,9 +269,14 @@ mod tests {
             r#"[{"question": "q", "options": ["0","1","2","3","4","5","6","7","8","9","10"]}]"#,
             &six,
         ] {
-            assert!(check(&serde_json::from_str::<Vec<Question>>(json).unwrap()).is_err(), "{json}");
+            assert!(
+                check(&serde_json::from_str::<Vec<Question>>(json).unwrap()).is_err(),
+                "{json}"
+            );
         }
         // A misspelt field is an error and not a question of another kind.
-        assert!(serde_json::from_str::<Question>(r#"{"question": "q", "multiple": true}"#).is_err());
+        assert!(
+            serde_json::from_str::<Question>(r#"{"question": "q", "multiple": true}"#).is_err()
+        );
     }
 }

@@ -34,17 +34,24 @@ async fn main() -> Result<()> {
 
     let addr = env("AGENTLINK_ADDR").unwrap_or_else(|| "0.0.0.0:7800".into());
     let data = PathBuf::from(env("AGENTLINK_DATA").unwrap_or_else(|| "data".into()));
-    std::fs::create_dir_all(&data).with_context(|| format!("cannot create data folder {}", data.display()))?;
+    std::fs::create_dir_all(&data)
+        .with_context(|| format!("cannot create data folder {}", data.display()))?;
 
     let master = load_master_key(&data)?;
     let db_path = data.join("agentlink.db");
-    let pool = db::connect(&format!("sqlite://{}", db_path.to_string_lossy().replace('\\', "/"))).await?;
+    let pool = db::connect(&format!(
+        "sqlite://{}",
+        db_path.to_string_lossy().replace('\\', "/")
+    ))
+    .await?;
     let app = Arc::new(App::new(pool, master));
 
     match app.ensure_admin(env("AGENTLINK_ADMIN_PASSWORD")).await {
         Ok(Some(password)) => {
             println!("\n  Password for the site:  {password}");
-            println!("  It is shown only once, so save it. Forgot it? Run: agentlink reset-password\n");
+            println!(
+                "  It is shown only once, so save it. Forgot it? Run: agentlink reset-password\n"
+            );
         }
         Ok(None) => {}
         Err(e) => return Err(anyhow!("cannot create admin account: {}", e.message())),
@@ -60,7 +67,11 @@ async fn main() -> Result<()> {
             println!("\n  New password for the site:  {password}\n");
             return Ok(());
         }
-        Some(other) => return Err(anyhow!("unknown command '{other}'; the only one is reset-password")),
+        Some(other) => {
+            return Err(anyhow!(
+                "unknown command '{other}'; the only one is reset-password"
+            ))
+        }
     }
 
     // Close chats that stayed silent past their limit.
@@ -92,7 +103,9 @@ async fn main() -> Result<()> {
     if state.landing {
         tokio::spawn(agentlink::landing::count_stars());
     }
-    let listener = tokio::net::TcpListener::bind(&addr).await.with_context(|| format!("cannot listen on {addr}"))?;
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .with_context(|| format!("cannot listen on {addr}"))?;
     tracing::info!("agentlink listening on http://{addr}");
     // No graceful drain: open pages hold their live stream forever, so waiting
     // for connections to finish would never end.
@@ -114,18 +127,27 @@ fn sign_in() -> Result<SignIn> {
         (None, None) => Ok(None),
         _ => Err(anyhow!("{id} and {secret} must be set together")),
     };
-    let google = app("AGENTLINK_GOOGLE_ID", "AGENTLINK_GOOGLE_SECRET")?.map(|(id, s)| Provider::google(id, s));
-    let github = app("AGENTLINK_GITHUB_ID", "AGENTLINK_GITHUB_SECRET")?.map(|(id, s)| Provider::github(id, s));
+    let google = app("AGENTLINK_GOOGLE_ID", "AGENTLINK_GOOGLE_SECRET")?
+        .map(|(id, s)| Provider::google(id, s));
+    let github = app("AGENTLINK_GITHUB_ID", "AGENTLINK_GITHUB_SECRET")?
+        .map(|(id, s)| Provider::github(id, s));
     let accounts = match env("AGENTLINK_ACCOUNTS") {
         Some(n) => n.parse().context("AGENTLINK_ACCOUNTS must be a number")?,
         None => 0,
     };
     let owners = env("AGENTLINK_OWNER_EMAILS").unwrap_or_default();
-    Ok(SignIn::new(google.into_iter().chain(github).collect(), &owners, accounts))
+    Ok(SignIn::new(
+        google.into_iter().chain(github).collect(),
+        &owners,
+        accounts,
+    ))
 }
 
 fn env(name: &str) -> Option<String> {
-    std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    std::env::var(name)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn parse_key(hex_key: &str) -> Result<Key32> {
@@ -143,10 +165,12 @@ fn load_master_key(data: &Path) -> Result<Key32> {
     }
     let path = data.join("master.key");
     if path.exists() {
-        return parse_key(&std::fs::read_to_string(&path)?).with_context(|| path.display().to_string());
+        return parse_key(&std::fs::read_to_string(&path)?)
+            .with_context(|| path.display().to_string());
     }
     let key = crypto::random_bytes::<32>();
-    std::fs::write(&path, hex::encode(key)).with_context(|| format!("cannot write {}", path.display()))?;
+    std::fs::write(&path, hex::encode(key))
+        .with_context(|| format!("cannot write {}", path.display()))?;
     tracing::info!("generated a new master key at {}", path.display());
     Ok(key)
 }

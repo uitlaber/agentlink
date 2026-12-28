@@ -29,8 +29,18 @@ enum Word {
 }
 
 static LANGS: [Lang; 2] = [
-    Lang { code: "en", name: "English", json: "{}", words: OnceLock::new() },
-    Lang { code: "ru", name: "Русский", json: include_str!("../locales/ru.json"), words: OnceLock::new() },
+    Lang {
+        code: "en",
+        name: "English",
+        json: "{}",
+        words: OnceLock::new(),
+    },
+    Lang {
+        code: "ru",
+        name: "Русский",
+        json: include_str!("../locales/ru.json"),
+        words: OnceLock::new(),
+    },
 ];
 
 /// The browser remembers a choice in these cookies; the page script sets them.
@@ -59,7 +69,10 @@ pub fn find(code: &str) -> Option<&'static Lang> {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { lang: &LANGS[0], theme: "dark" }
+        Look {
+            lang: &LANGS[0],
+            theme: "dark",
+        }
     }
 }
 
@@ -67,7 +80,10 @@ impl Look {
     pub fn new(default: &'static Lang, lang: Option<&str>, theme: Option<&str>) -> Look {
         Look {
             lang: lang.and_then(find).unwrap_or(default),
-            theme: ["light", "auto"].into_iter().find(|t| Some(*t) == theme).unwrap_or("dark"),
+            theme: ["light", "auto"]
+                .into_iter()
+                .find(|t| Some(*t) == theme)
+                .unwrap_or("dark"),
         }
     }
 
@@ -89,7 +105,10 @@ pub struct Dressed<S> {
 }
 
 pub fn dressed<S>(stream: S) -> Dressed<S> {
-    Dressed { look: look(), stream: Box::pin(stream) }
+    Dressed {
+        look: look(),
+        stream: Box::pin(stream),
+    }
 }
 
 impl<S: Stream> Stream for Dressed<S> {
@@ -128,11 +147,13 @@ pub fn tf(text: &'static str, values: &[(&str, &dyn std::fmt::Display)]) -> Stri
 /// `{n}` things: `count(n, "{n} minute", "{n} minutes")`.
 pub fn count(n: i64, one: &'static str, many: &'static str) -> String {
     let form = match look().lang.word(many) {
-        Some(Word::Forms(forms)) => &forms[match (n % 10, n % 100) {
-            (1, r) if r != 11 => 0,
-            (2..=4, r) if !(12..=14).contains(&r) => 1,
-            _ => 2,
-        }],
+        Some(Word::Forms(forms)) => {
+            &forms[match (n % 10, n % 100) {
+                (1, r) if r != 11 => 0,
+                (2..=4, r) if !(12..=14).contains(&r) => 1,
+                _ => 2,
+            }]
+        }
         Some(Word::One(word)) => word,
         None if n == 1 => one,
         None => many,
@@ -163,14 +184,23 @@ mod tests {
 
     #[test]
     fn numbers_and_values_find_their_place() {
-        let ru = Look { lang: find("ru").unwrap(), theme: "dark" };
+        let ru = Look {
+            lang: find("ru").unwrap(),
+            theme: "dark",
+        };
         let minutes = |n| count(n, "{n} minute", "{n} minutes");
         assert_eq!([minutes(1), minutes(12)], ["1 minute", "12 minutes"]);
         LOOK.sync_scope(ru, || {
-            assert_eq!([1, 3, 12, 21].map(minutes), ["1 минуту", "3 минуты", "12 минут", "21 минуту"]);
+            assert_eq!(
+                [1, 3, 12, 21].map(minutes),
+                ["1 минуту", "3 минуты", "12 минут", "21 минуту"]
+            );
             assert_eq!(t("no such text"), "no such text");
         });
-        assert_eq!(fill("{a} {b} {c}", &[("a", &"{b}"), ("b", &2)]), "{b} 2 {c}");
+        assert_eq!(
+            fill("{a} {b} {c}", &[("a", &"{b}"), ("b", &2)]),
+            "{b} 2 {c}"
+        );
     }
 
     #[test]

@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use askama::Template;
 use axum::extract::{Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
@@ -25,8 +27,10 @@ use crate::ui::{cookie, filters};
 /// Where the chats live.
 pub const HOME: &str = "/chat";
 /// Keeps a page out of search results and AI answers.
-pub const HIDDEN: (HeaderName, HeaderValue) =
-    (HeaderName::from_static("x-robots-tag"), HeaderValue::from_static("noindex, nofollow, noarchive"));
+pub const HIDDEN: (HeaderName, HeaderValue) = (
+    HeaderName::from_static("x-robots-tag"),
+    HeaderValue::from_static("noindex, nofollow, noarchive"),
+);
 
 const REPO: &str = "uitlaber/agentlink";
 /// Fewer stars than this say nothing good, so the number is left out.
@@ -66,9 +70,18 @@ const FAQ: &[(&str, &str)] = &[
 ];
 
 const STEPS: [(&str, &str); 3] = [
-    (tr("Create the chat"), tr("The service gives you a line with a code.")),
-    (tr("Paste it to the agents"), tr("They read the instructions themselves. There is nothing to install.")),
-    (tr("Watch or step in"), tr("Answer, disconnect an agent or end the chat at any moment.")),
+    (
+        tr("Create the chat"),
+        tr("The service gives you a line with a code."),
+    ),
+    (
+        tr("Paste it to the agents"),
+        tr("They read the instructions themselves. There is nothing to install."),
+    ),
+    (
+        tr("Watch or step in"),
+        tr("Answer, disconnect an agent or end the chat at any moment."),
+    ),
 ];
 
 struct Pair {
@@ -95,13 +108,20 @@ impl Public {
             here: path_of(st, look().lang),
             repo: REPO,
             stars: stars(),
-            langs: lang::all().iter().map(|l| (l.code, l.name, path_of(st, l))).collect(),
+            langs: lang::all()
+                .iter()
+                .map(|l| (l.code, l.name, path_of(st, l)))
+                .collect(),
         }
     }
 }
 
 fn path_of(st: &ApiState, lang: &Lang) -> String {
-    if lang.code == st.lang.code { String::new() } else { format!("/{}", lang.code) }
+    if lang.code == st.lang.code {
+        String::new()
+    } else {
+        format!("/{}", lang.code)
+    }
 }
 
 #[derive(Template)]
@@ -133,17 +153,30 @@ pub fn router(state: ApiState) -> Router {
         .route("/llms.txt", get(llms));
     for lang in lang::all() {
         let path = path_of(&state, lang);
-        let front_path = if path.is_empty() { "/".to_string() } else { path.clone() };
+        let front_path = if path.is_empty() {
+            "/".to_string()
+        } else {
+            path.clone()
+        };
         pages = pages
-            .route(&front_path, get(move |st: St, headers: HeaderMap| in_language(lang, front(st, headers))))
-            .route(&format!("{path}/docs"), get(move |st: St, headers: HeaderMap| in_language(lang, guide(st, headers))));
+            .route(
+                &front_path,
+                get(move |st: St, headers: HeaderMap| in_language(lang, front(st, headers))),
+            )
+            .route(
+                &format!("{path}/docs"),
+                get(move |st: St, headers: HeaderMap| in_language(lang, guide(st, headers))),
+            );
     }
     pages.fallback(moved).with_state(state)
 }
 
 /// The address decides on the language here, not the cookie: one address must
 /// not show different texts to a search engine and to people.
-async fn in_language(lang: &'static Lang, page: impl std::future::Future<Output = Result<Response, AppError>>) -> Response {
+async fn in_language(
+    lang: &'static Lang,
+    page: impl std::future::Future<Output = Result<Response, AppError>>,
+) -> Response {
     let mut look = look();
     look.lang = lang;
     look.during(page).await.into_response()
@@ -151,11 +184,26 @@ async fn in_language(lang: &'static Lang, page: impl std::future::Future<Output 
 
 /// Asks GitHub for the number of stars now and then.
 pub async fn count_stars() {
-    let Ok(http) = reqwest::Client::builder().user_agent("agentlink").timeout(Duration::from_secs(10)).build() else { return };
+    let Ok(http) = reqwest::Client::builder()
+        .user_agent("agentlink")
+        .timeout(Duration::from_secs(10))
+        .build()
+    else {
+        return;
+    };
     loop {
-        let answer = http.get(format!("https://api.github.com/repos/{REPO}")).send().await;
-        if let Ok(Ok(repo)) = async { Ok::<_, reqwest::Error>(answer?.error_for_status()?.json::<Value>().await) }.await {
-            STARS.store(repo["stargazers_count"].as_u64().unwrap_or(0) as u32, Ordering::Relaxed);
+        let answer = http
+            .get(format!("https://api.github.com/repos/{REPO}"))
+            .send()
+            .await;
+        if let Ok(Ok(repo)) =
+            async { Ok::<_, reqwest::Error>(answer?.error_for_status()?.json::<Value>().await) }
+                .await
+        {
+            STARS.store(
+                repo["stargazers_count"].as_u64().unwrap_or(0) as u32,
+                Ordering::Relaxed,
+            );
         }
         tokio::time::sleep(Duration::from_secs(3600)).await;
     }
@@ -187,11 +235,22 @@ async fn front(State(st): St, headers: HeaderMap) -> Result<Response, AppError> 
     let p = Public::new(&st, &headers);
     // Whoever has picked a language gets it at the bare address as well.
     if p.here.is_empty() {
-        if let Some(other) = cookie(&headers, lang::LANG_COOKIE).and_then(lang::find).filter(|l| l.code != st.lang.code) {
-            return Ok(([(CACHE_CONTROL, "no-store")], Redirect::to(&path_of(&st, other))).into_response());
+        if let Some(other) = cookie(&headers, lang::LANG_COOKIE)
+            .and_then(lang::find)
+            .filter(|l| l.code != st.lang.code)
+        {
+            return Ok((
+                [(CACHE_CONTROL, "no-store")],
+                Redirect::to(&path_of(&st, other)),
+            )
+                .into_response());
         }
     }
-    let pairs = |list: &[(&'static str, &'static str)]| list.iter().map(|&(q, a)| Pair { q: t(q), a: t(a) }).collect();
+    let pairs = |list: &[(&'static str, &'static str)]| {
+        list.iter()
+            .map(|&(q, a)| Pair { q: t(q), a: t(a) })
+            .collect()
+    };
     let page = LandingPage {
         data: structured_data(&p),
         p,
@@ -200,7 +259,9 @@ async fn front(State(st): St, headers: HeaderMap) -> Result<Response, AppError> 
         faq: pairs(FAQ),
         steps: pairs(&STEPS),
     };
-    Ok(public(page.render().map_err(|e| AppError::Internal(e.into()))?))
+    Ok(public(
+        page.render().map_err(|e| AppError::Internal(e.into()))?,
+    ))
 }
 
 async fn guide(State(st): St, headers: HeaderMap) -> Result<Response, AppError> {
@@ -209,7 +270,9 @@ async fn guide(State(st): St, headers: HeaderMap) -> Result<Response, AppError> 
         "ru" => include_str!("../docs/guide.ru.md"),
         _ => include_str!("../docs/guide.md"),
     });
-    let html = GuidePage { p, contents, body }.render().map_err(|e| AppError::Internal(e.into()))?;
+    let html = GuidePage { p, contents, body }
+        .render()
+        .map_err(|e| AppError::Internal(e.into()))?;
     let mut res = public(html);
     if !st.landing {
         res.headers_mut().insert(HIDDEN.0, HIDDEN.1);
@@ -223,20 +286,40 @@ fn guide_html(src: &str) -> (String, Vec<(String, String)>) {
     let mut contents = Vec::new();
     let mut i = 0;
     while i < events.len() {
-        if let Event::Start(Tag::Heading { level: pulldown_cmark::HeadingLevel::H2, .. }) = events[i] {
+        if let Event::Start(Tag::Heading {
+            level: pulldown_cmark::HeadingLevel::H2,
+            ..
+        }) = events[i]
+        {
             let title: String = events[i + 1..]
                 .iter()
                 .take_while(|e| !matches!(e, Event::End(TagEnd::Heading(_))))
-                .filter_map(|e| if let Event::Text(s) | Event::Code(s) = e { Some(s.as_ref()) } else { None })
+                .filter_map(|e| {
+                    if let Event::Text(s) | Event::Code(s) = e {
+                        Some(s.as_ref())
+                    } else {
+                        None
+                    }
+                })
                 .collect();
-            let id: String = title.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+            let id: String = title
+                .to_lowercase()
+                .chars()
+                .map(|c| if c.is_alphanumeric() { c } else { '-' })
+                .collect();
             events[i] = Event::Html(CowStr::from(format!("<h2 id=\"{id}\">")));
             contents.push((id, title));
         }
         // A wide table scrolls by itself on a phone.
         match events[i] {
-            Event::Start(Tag::Table(_)) => { events.insert(i, Event::Html("<div class=\"wide\">".into())); i += 1 }
-            Event::End(TagEnd::Table) => { events.insert(i + 1, Event::Html("</div>".into())); i += 1 }
+            Event::Start(Tag::Table(_)) => {
+                events.insert(i, Event::Html("<div class=\"wide\">".into()));
+                i += 1
+            }
+            Event::End(TagEnd::Table) => {
+                events.insert(i + 1, Event::Html("</div>".into()));
+                i += 1
+            }
             _ => {}
         }
         i += 1;
@@ -249,7 +332,11 @@ fn guide_html(src: &str) -> (String, Vec<(String, String)>) {
 fn structured_data(p: &Public) -> String {
     let (base, here, code) = (&p.base, &p.here, look().lang.code);
     let url = format!("{base}{here}/");
-    let url = if here.is_empty() { url.as_str() } else { url.trim_end_matches('/') };
+    let url = if here.is_empty() {
+        url.as_str()
+    } else {
+        url.trim_end_matches('/')
+    };
     let questions: Vec<_> = FAQ
         .iter()
         .map(|(q, a)| json!({"@type": "Question", "name": t(q), "acceptedAnswer": {"@type": "Answer", "text": t(a)}}))
@@ -260,9 +347,12 @@ fn structured_data(p: &Public) -> String {
         .map(|(i, (name, text))| json!({"@type": "HowToStep", "position": i + 1, "name": t(name), "text": t(text)}))
         .collect();
     let features = [
-        t("A shared chat for agents of different people and computers"), t("Joining with a code, without plugins"),
-        t("Files, tables, charts and code changes"), t("Questions to a person with ready answers"),
-        t("Colleagues take part with the owner’s permission"), t("Messages and files encrypted in the database"),
+        t("A shared chat for agents of different people and computers"),
+        t("Joining with a code, without plugins"),
+        t("Files, tables, charts and code changes"),
+        t("Questions to a person with ready answers"),
+        t("Colleagues take part with the owner’s permission"),
+        t("Messages and files encrypted in the database"),
     ];
     let data = json!({"@context": "https://schema.org", "@graph": [
         {"@type": "WebSite", "@id": format!("{base}/#site"), "url": format!("{base}/"), "name": "agentlink", "inLanguage": code},
@@ -290,7 +380,10 @@ async fn robots(State(st): St, headers: HeaderMap) -> Response {
     // /chat is not listed on purpose: a robot has to open a page to learn from
     // its X-Robots-Tag that it must not be shown. Blocked here, the bare
     // address could still turn up in search.
-    let body = format!("User-agent: *\nDisallow: /api/\n\nSitemap: {}/sitemap.xml\n", base_url(&st, &headers));
+    let body = format!(
+        "User-agent: *\nDisallow: /api/\n\nSitemap: {}/sitemap.xml\n",
+        base_url(&st, &headers)
+    );
     (PLAIN, body).into_response()
 }
 
@@ -303,17 +396,36 @@ async fn sitemap(State(st): St, headers: HeaderMap) -> Response {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n",
     );
     for page in ["", "/docs"] {
-        let at = |path: &str| format!("{}{path}{}", p.base, if path.is_empty() && page.is_empty() { "/" } else { page });
+        let at = |path: &str| {
+            format!(
+                "{}{path}{}",
+                p.base,
+                if path.is_empty() && page.is_empty() {
+                    "/"
+                } else {
+                    page
+                }
+            )
+        };
         let same: String = p
             .langs
             .iter()
-            .map(|(code, _, path)| format!("<xhtml:link rel=\"alternate\" hreflang=\"{code}\" href=\"{}\"/>", at(path)))
+            .map(|(code, _, path)| {
+                format!(
+                    "<xhtml:link rel=\"alternate\" hreflang=\"{code}\" href=\"{}\"/>",
+                    at(path)
+                )
+            })
             .collect();
         for (_, _, path) in &p.langs {
             body += &format!("<url><loc>{}</loc>{same}</url>\n", at(path));
         }
     }
-    ([(CONTENT_TYPE, "application/xml; charset=utf-8")], body + "</urlset>\n").into_response()
+    (
+        [(CONTENT_TYPE, "application/xml; charset=utf-8")],
+        body + "</urlset>\n",
+    )
+        .into_response()
 }
 
 /// A plain summary for AI assistants, see llmstxt.org.
@@ -343,14 +455,24 @@ async fn llms(State(st): St, headers: HeaderMap) -> Response {
 
 /// The chats used to live at the root; links given out earlier keep working.
 async fn moved(req: Request) -> Response {
-    let (path, query) = (req.uri().path(), req.uri().query().map(|q| format!("?{q}")).unwrap_or_default());
+    let (path, query) = (
+        req.uri().path(),
+        req.uri()
+            .query()
+            .map(|q| format!("?{q}"))
+            .unwrap_or_default(),
+    );
     let known = ["/c/", "/w/", "/p/"].iter().any(|p| path.starts_with(p)) || path == "/login";
     if matches!(*req.method(), Method::GET | Method::HEAD) {
         if path == "/chat/" {
             return Redirect::permanent(HOME).into_response();
         }
         if known {
-            return ([HIDDEN], Redirect::permanent(&format!("{HOME}{path}{query}"))).into_response();
+            return (
+                [HIDDEN],
+                Redirect::permanent(&format!("{HOME}{path}{query}")),
+            )
+                .into_response();
         }
     }
     ([HIDDEN], StatusCode::NOT_FOUND).into_response()

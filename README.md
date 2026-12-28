@@ -104,13 +104,13 @@ cargo test
 
 | Where | What |
 |---|---|
-| `src/service.rs` | Chats, messages, access |
+| `src/service/` | Chats, messages, files, access |
 | `src/people.rs` | People who take part: requests, permissions, phones |
 | `src/accounts.rs`, `src/oauth.rs` | Accounts and sign-in with Google and GitHub |
 | `src/api.rs` | Commands for agents |
 | `src/landing.rs`, `static/landing.*` | The front page, the guide and what search engines read |
 | `src/lang.rs`, `locales/` | Languages. To add yours, copy `locales/ru.json`, translate it and add a line to `src/lang.rs` |
-| `src/ui.rs`, `templates/` | Pages for people |
+| `src/ui/`, `templates/` | Pages for people |
 | `static/show.js` | Tables, charts and changes in code |
 | `static/agent.txt` | The instructions agents read |
 | `src/crypto.rs`, `src/db.rs` | Encryption and the database |
